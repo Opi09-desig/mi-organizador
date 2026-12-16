@@ -93,18 +93,18 @@
       </div>
     </section>
 
-    <!-- 2. VACIADO MENTAL CON IA (TEXTO O FOTO DE LIBRETA) -->
+    <!-- 2. VACIADO MENTAL CON IA (TEXTO O FOTOS DE LIBRETA) -->
     <section class="bg-white rounded-2xl border border-slate-200 p-5 mb-6 shadow-sm">
       <h2 class="text-base font-bold text-slate-900 mb-1">🧠 Vaciado mental con IA</h2>
-      <p class="text-xs text-slate-500 mb-3">Escribe todo revuelto o sube una foto de tu libreta. Gemini lo separará en bloques, fechas y micro-pasos.</p>
+      <p class="text-xs text-slate-500 mb-3">Escribe todo revuelto o sube fotos de tu libreta. Gemini lo separará en bloques, fechas y micro-pasos.</p>
 
       <textarea id="brainDumpText" rows="3" placeholder="Ej: Mañana junta a las 6pm, revisar papeles de la moto para el viernes, pagar colegiatura y organizar mi armario..."
         class="w-full text-sm border border-slate-300 rounded-xl p-3 mb-3 focus:outline-none focus:border-indigo-500"></textarea>
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg cursor-pointer transition">
-          📷 Subir foto de libreta
-          <input type="file" id="brainDumpImage" accept="image/*" class="hidden" />
+          📷 Subir fotos de libreta
+          <input type="file" id="brainDumpImage" accept="image/*" multiple class="hidden" />
         </label>
         <span id="imageNameLabel" class="text-xs text-emerald-600 font-medium hidden"></span>
 
@@ -501,8 +501,12 @@
     const imageNameLabel = document.getElementById('imageNameLabel');
 
     imageInput.addEventListener('change', () => {
-      if (imageInput.files.length) {
+      const count = imageInput.files.length;
+      if (count === 1) {
         imageNameLabel.textContent = `📎 ${imageInput.files[0].name}`;
+        imageNameLabel.classList.remove('hidden');
+      } else if (count > 1) {
+        imageNameLabel.textContent = `📎 ${count} fotos seleccionadas`;
         imageNameLabel.classList.remove('hidden');
       } else {
         imageNameLabel.classList.add('hidden');
@@ -512,7 +516,7 @@
     document.getElementById('btnProcessAI').addEventListener('click', async () => {
       const apiKey = localStorage.getItem(STORAGE_KEYS.gemini);
       const text = document.getElementById('brainDumpText').value.trim();
-      const file = imageInput.files[0];
+      const files = Array.from(imageInput.files);
       const statusEl = document.getElementById('aiStatus');
       const btn = document.getElementById('btnProcessAI');
 
@@ -521,19 +525,19 @@
         statusEl.className = 'text-xs text-amber-600 mt-2';
         return;
       }
-      if (!text && !file) {
-        statusEl.textContent = '⚠️ Escribe tus pendientes o sube una foto de tu libreta.';
+      if (!text && !files.length) {
+        statusEl.textContent = '⚠️ Escribe tus pendientes o sube una o más fotos de tu libreta.';
         statusEl.className = 'text-xs text-amber-600 mt-2';
         return;
       }
 
       btn.disabled = true;
       btn.textContent = 'Analizando...';
-      statusEl.textContent = '⏳ Gemini está leyendo y organizando tus bloques...';
+      statusEl.textContent = `⏳ Gemini está leyendo ${files.length ? files.length + ' foto(s)' : 'tu texto'} y organizando tus bloques...`;
       statusEl.className = 'text-xs text-indigo-600 mt-2';
 
       try {
-        const prompt = `Hoy es ${getTodayISO()}. Extrae y organiza las tareas del texto y/o imagen adjunta.
+        const prompt = `Hoy es ${getTodayISO()}. Extrae y organiza las tareas del texto y/o imágenes adjuntas.
 Devuelve ÚNICAMENTE un JSON válido con un arreglo de objetos con esta estructura exacta:
 [
   {
@@ -550,12 +554,12 @@ Reglas:
 
         const parts = [{ text: prompt + (text ? `\n\nTexto del usuario:\n${text}` : '') }];
 
-        if (file) {
+        for (const file of files) {
           const base64 = await fileToBase64(file);
           parts.push({ inline_data: { mime_type: file.type, data: base64 } });
         }
 
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
