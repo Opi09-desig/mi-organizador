@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mi Organizador | Enfoque y Rachas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- PANTALLA DE CONFIGURACIÓN Y LOGIN -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center px-4 py-10">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+      <div class="text-center mb-6">
+        <span class="inline-block bg-indigo-100 text-indigo-700 text-xs font-semibold px-3 py-1 rounded-full mb-2">
+          🔒 Espacio Privado
+        </span>
+        <h1 class="text-2xl font-bold text-slate-900">Mi Organizador</h1>
+        <p class="text-sm text-slate-500 mt-1">Conecta tus claves (se guardan solo en este dispositivo) e inicia sesión.</p>
+      </div>
+
+      <form id="loginForm" class="space-y-4">
+        <details id="keysDetails" open class="border border-slate-200 rounded-xl p-3 bg-slate-50">
+          <summary class="text-xs font-semibold text-slate-700 cursor-pointer">
+            ⚙️ Claves de conexión (Supabase y Gemini)
+          </summary>
+          <div class="mt-3 space-y-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Supabase Project URL</label>
+              <input type="url" id="cfgSupabaseUrl" required placeholder="https://xxxx.supabase.co"
+                class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Supabase Anon / Publishable Key</label>
+              <input type="password" id="cfgSupabaseKey" required placeholder="eyJ... o sb_publishable_..."
+                class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Gemini API Key (AI Studio)</label>
+              <input type="password" id="cfgGeminiKey" placeholder="AIza..."
+                class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+            </div>
+          </div>
+        </details>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tu correo</label>
+          <input type="email" id="loginEmail" required placeholder="tu@correo.com"
+            class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tu contraseña</label>
+          <input type="password" id="loginPassword" required placeholder="••••••••"
+            class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+        </div>
+
+        <button type="submit" id="btnLogin"
+          class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition text-sm">
+          Entrar a mi espacio
+        </button>
+        <p id="authError" class="text-xs text-red-600 text-center hidden"></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- APLICACIÓN PRINCIPAL -->
+  <div id="appScreen" class="hidden max-w-5xl mx-auto px-4 py-6 pb-20">
+    <!-- Barra superior -->
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">Mi Organizador</h1>
+        <p id="todayLabel" class="text-xs text-slate-500 capitalize"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnOpenSettings" class="text-xs bg-white border border-slate-200 hover:bg-slate-100 px-3 py-1.5 rounded-lg font-medium">
+          ⚙️ API Key
+        </button>
+        <button id="btnLogout" class="text-xs bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded-lg font-medium">
+          Salir
+        </button>
+      </div>
+    </header>
+
+    <!-- 1. TOP 3 FIJO DEL DÍA -->
+    <section class="bg-gradient-to-br from-indigo-600 to-indigo-700 text-white rounded-2xl p-5 mb-6 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-bold flex items-center gap-2">⭐ Top 3 Prioridades de Hoy</h2>
+        <span id="top3Count" class="text-xs bg-white/20 px-2.5 py-0.5 rounded-full font-semibold">0 / 3</span>
+      </div>
+      <div id="top3List" class="space-y-2">
+        <p class="text-xs text-indigo-100">Fija hasta 3 tareas desde tus bloques de abajo usando la estrella ☆ para enfocarte sin saturarte.</p>
+      </div>
+    </section>
+
+    <!-- 2. VACIADO MENTAL CON IA (TEXTO O FOTO DE LIBRETA) -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 mb-6 shadow-sm">
+      <h2 class="text-base font-bold text-slate-900 mb-1">🧠 Vaciado mental con IA</h2>
+      <p class="text-xs text-slate-500 mb-3">Escribe todo revuelto o sube una foto de tu libreta. Gemini lo separará en bloques, fechas y micro-pasos.</p>
+
+      <textarea id="brainDumpText" rows="3" placeholder="Ej: Mañana junta a las 6pm, revisar papeles de la moto para el viernes, pagar colegiatura y organizar mi armario..."
+        class="w-full text-sm border border-slate-300 rounded-xl p-3 mb-3 focus:outline-none focus:border-indigo-500"></textarea>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg cursor-pointer transition">
+          📷 Subir foto de libreta
+          <input type="file" id="brainDumpImage" accept="image/*" class="hidden" />
+        </label>
+        <span id="imageNameLabel" class="text-xs text-emerald-600 font-medium hidden"></span>
+
+        <button id="btnProcessAI" class="ml-auto bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition">
+          ✨ Organizar con IA
+        </button>
+      </div>
+      <p id="aiStatus" class="text-xs mt-2 hidden"></p>
+    </section>
+
+    <!-- 3. RACHAS DIARIAS (ESTILO DUOLINGO) -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 mb-6 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h2 class="text-base font-bold text-slate-900">🔥 Rachas diarias</h2>
+        <form id="addHabitForm" class="flex gap-2">
+          <input type="text" id="newHabitName" required placeholder="Nuevo hábito (ej. Leer 1 pág)"
+            class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-48" />
+          <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+            + Agregar
+          </button>
+        </form>
+      </div>
+      <div id="habitsGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- 4. BLOQUES DE TAREAS -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h2 class="text-base font-bold text-slate-900">📦 Mis Bloques</h2>
+        <button id="btnToggleManual" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-3 py-1.5 rounded-lg">
+          + Tarea manual
+        </button>
+      </div>
+
+      <!-- Formulario manual rápido -->
+      <form id="manualTaskForm" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 grid grid-cols-1 sm:grid-cols-4 gap-2">
+        <input type="text" id="manualTitle" required placeholder="Título de la tarea" class="sm:col-span-2 text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+        <select id="manualCategory" class="text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white">
+          <option value="Citas">🚨 Citas</option>
+          <option value="Escuela">🎓 Escuela</option>
+          <option value="Proyectos" selected>🚀 Proyectos</option>
+          <option value="Hogar">🏠 Hogar</option>
+          <option value="Personal">💡 Personal</option>
+        </select>
+        <input type="date" id="manualDate" class="text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white" />
+        <button type="submit" class="sm:col-span-4 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold py-2 rounded-lg">
+          Guardar tarea
+        </button>
+      </form>
+
+      <!-- Filtros por categoría -->
+      <div id="categoryTabs" class="flex flex-wrap gap-2 mb-4">
+        <button data-cat="Todas" class="cat-tab bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded-full">Todas</button>
+        <button data-cat="Citas" class="cat-tab bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full">🚨 Citas</button>
+        <button data-cat="Escuela" class="cat-tab bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full">🎓 Escuela</button>
+        <button data-cat="Proyectos" class="cat-tab bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full">🚀 Proyectos</button>
+        <button data-cat="Hogar" class="cat-tab bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full">🏠 Hogar</button>
+        <button data-cat="Personal" class="cat-tab bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full">💡 Personal</button>
+      </div>
+
+      <div id="tasksList" class="space-y-3"></div>
+    </section>
+  </div>
+
+  <!-- MODAL PARA ACTUALIZAR GEMINI API KEY -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center px-4 z-50">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-lg">
+      <h3 class="text-base font-bold mb-2">Actualizar Gemini API Key</h3>
+      <p class="text-xs text-slate-500 mb-3">Se guarda solo en el almacenamiento local de este navegador.</p>
+      <input type="password" id="modalGeminiKey" placeholder="AIza..." class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 mb-4" />
+      <div class="flex justify-end gap-2">
+        <button id="btnCloseSettings" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 font-medium">Cancelar</button>
+        <button id="btnSaveSettings" class="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let sb = null;
+    let currentUser = null;
+    let tasks = [];
+    let habits = [];
+    let activeCategory = 'Todas';
+
+    const STORAGE_KEYS = {
+      url: 'org_supabase_url',
+      key: 'org_supabase_key',
+      gemini: 'org_gemini_key'
+    };
+
+    const getTodayISO = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
+    const getYesterdayISO = () => {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
+    // Inicialización al cargar
+    window.addEventListener('DOMContentLoaded', async () => {
+      document.getElementById('todayLabel').textContent = new Date().toLocaleDateString('es-MX', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+      });
+
+      const savedUrl = localStorage.getItem(STORAGE_KEYS.url) || 'https://nepwdvwjelqchffqgjjw.supabase.co';
+      const savedKey = localStorage.getItem(STORAGE_KEYS.key) || '';
+      const savedGemini = localStorage.getItem(STORAGE_KEYS.gemini) || '';
+
+      document.getElementById('cfgSupabaseUrl').value = savedUrl;
+      document.getElementById('cfgSupabaseKey').value = savedKey;
+      document.getElementById('cfgGeminiKey').value = savedGemini;
+
+      if (savedUrl && savedKey) {
+        document.getElementById('keysDetails').removeAttribute('open');
+        sb = window.supabase.createClient(savedUrl, savedKey);
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) {
+          currentUser = session.user;
+          showApp();
+        }
+      }
+    });
+
+    // Login
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('authError');
+      errEl.classList.add('hidden');
+
+      const url = document.getElementById('cfgSupabaseUrl').value.trim();
+      const key = document.getElementById('cfgSupabaseKey').value.trim();
+      const gemini = document.getElementById('cfgGeminiKey').value.trim();
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+
+      localStorage.setItem(STORAGE_KEYS.url, url);
+      localStorage.setItem(STORAGE_KEYS.key, key);
+      if (gemini) localStorage.setItem(STORAGE_KEYS.gemini, gemini);
+
+      try {
+        sb = window.supabase.createClient(url, key);
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        currentUser = data.user;
+        showApp();
+      } catch (err) {
+        errEl.textContent = `Error al iniciar sesión: ${err.message}`;
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    // Logout
+    document.getElementById('btnLogout').addEventListener('click', async () => {
+      if (sb) await sb.auth.signOut();
+      location.reload();
+    });
+
+    // Modal API Key
+    document.getElementById('btnOpenSettings').addEventListener('click', () => {
+      document.getElementById('modalGeminiKey').value = localStorage.getItem(STORAGE_KEYS.gemini) || '';
+      document.getElementById('settingsModal').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseSettings').addEventListener('click', () => {
+      document.getElementById('settingsModal').classList.add('hidden');
+    });
+    document.getElementById('btnSaveSettings').addEventListener('click', () => {
+      localStorage.setItem(STORAGE_KEYS.gemini, document.getElementById('modalGeminiKey').value.trim());
+      document.getElementById('settingsModal').classList.add('hidden');
+    });
+
+    async function showApp() {
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('appScreen').classList.remove('hidden');
+      await Promise.all([loadTasks(), loadHabits()]);
+    }
+
+    // ==================== TAREAS ====================
+    async function loadTasks() {
+      const { data, error } = await sb.from('tasks').select('*').order('is_completed', { ascending: true }).order('created_at', { ascending: false });
+      if (!error) {
+        tasks = data || [];
+        renderTop3();
+        renderTasks();
+      }
+    }
+
+    function renderTop3() {
+      const top3 = tasks.filter(t => t.is_top3 && !t.is_completed);
+      document.getElementById('top3Count').textContent = `${top3.length} / 3`;
+      const container = document.getElementById('top3List');
+
+      if (!top3.length) {
+        container.innerHTML = '<p class="text-xs text-indigo-100">Fija hasta 3 tareas desde tus bloques de abajo usando la estrella ☆ para enfocarte sin saturarte.</p>';
+        return;
+      }
+
+      container.innerHTML = top3.map(t => `
+        <div class="flex items-center justify-between gap-2 bg-white/15 rounded-xl px-3.5 py-2.5">
+          <div class="flex items-center gap-2.5">
+            <input type="checkbox" onchange="toggleTaskComplete('${t.id}', true)" class="w-4 h-4 accent-emerald-400 cursor-pointer" />
+            <div>
+              <p class="text-sm font-semibold">${escapeHtml(t.title)}</p>
+              <p class="text-[11px] text-indigo-100">${t.category}${t.due_date ? ' • 📅 ' + t.due_date : ''}${t.due_note ? ' • ' + escapeHtml(t.due_note) : ''}</p>
+            </div>
+          </div>
+          <button onclick="toggleTop3('${t.id}', false)" title="Quitar del Top 3" class="text-xs bg-white/20 hover:bg-white/30 px-2 py-1 rounded-lg">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function renderTasks() {
+      const filtered = activeCategory === 'Todas' ? tasks : tasks.filter(t => t.category === activeCategory);
+      const container = document.getElementById('tasksList');
+
+      if (!filtered.length) {
+        container.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">No hay tareas en este bloque todavía.</p>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(t => {
+        const steps = Array.isArray(t.micro_steps) ? t.micro_steps : [];
+        const stepsHtml = steps.length ? `
+          <div class="mt-2.5 pl-6 space-y-1.5 border-l-2 border-slate-100">
+            ${steps.map((s, idx) => `
+              <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                <input type="checkbox" ${s.done ? 'checked' : ''} onchange="toggleMicroStep('${t.id}', ${idx})" class="w-3.5 h-3.5 accent-indigo-600" />
+                <span class="${s.done ? 'line-through text-slate-400' : ''}">${escapeHtml(s.text)}</span>
+              </label>
+            `).join('')}
+          </div>
+        ` : '';
+
+        return `
+          <div class="border border-slate-200 rounded-xl p-3.5 ${t.is_completed ? 'bg-slate-50 opacity-60' : 'bg-white'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2.5">
+                <input type="checkbox" ${t.is_completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}', ${!t.is_completed})" class="mt-1 w-4 h-4 accent-emerald-600 cursor-pointer" />
+                <div>
+                  <p class="text-sm font-semibold ${t.is_completed ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(t.title)}</p>
+                  <div class="flex flex-wrap gap-2 mt-1">
+                    <span class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-medium">${t.category}</span>
+                    ${t.due_date ? `<span class="text-[11px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded-md font-medium">📅 ${t.due_date}</span>` : ''}
+                    ${t.due_note ? `<span class="text-[11px] text-slate-500">${escapeHtml(t.due_note)}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${!t.is_completed ? `
+                  <button onclick="toggleTop3('${t.id}', ${!t.is_top3})" title="Fijar en Top 3"
+                    class="text-base px-1.5 py-0.5 rounded hover:bg-slate-100 ${t.is_top3 ? 'text-amber-500' : 'text-slate-300'}">
+                    ${t.is_top3 ? '★' : '☆'}
+                  </button>
+                ` : ''}
+                <button onclick="deleteTask('${t.id}')" title="Eliminar" class="text-xs text-slate-400 hover:text-red-600 px-1.5 py-1">🗑️</button>
+              </div>
+            </div>
+            ${stepsHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.toggleTop3 = async (id, makeTop3) => {
+      if (makeTop3 && tasks.filter(t => t.is_top3 && !t.is_completed).length >= 3) {
+        alert('Ya tienes 3 prioridades fijas hoy. Completa o quita una antes de agregar otra.');
+        return;
+      }
+      await sb.from('tasks').update({ is_top3: makeTop3 }).eq('id', id);
+      await loadTasks();
+    };
+
+    window.toggleTaskComplete = async (id, isCompleted) => {
+      await sb.from('tasks').update({ is_completed: isCompleted, is_top3: isCompleted ? false : undefined }).eq('id', id);
+      await loadTasks();
+    };
+
+    window.toggleMicroStep = async (taskId, stepIndex) => {
+      const task = tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const steps = [...(task.micro_steps || [])];
+      steps[stepIndex].done = !steps[stepIndex].done;
+      await sb.from('tasks').update({ micro_steps: steps }).eq('id', taskId);
+      await loadTasks();
+    };
+
+    window.deleteTask = async (id) => {
+      await sb.from('tasks').delete().eq('id', id);
+      await loadTasks();
+    };
+
+    // Tarea manual
+    document.getElementById('btnToggleManual').addEventListener('click', () => {
+      document.getElementById('manualTaskForm').classList.toggle('hidden');
+    });
+
+    document.getElementById('manualTaskForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await sb.from('tasks').insert({
+        title: document.getElementById('manualTitle').value.trim(),
+        category: document.getElementById('manualCategory').value,
+        due_date: document.getElementById('manualDate').value || null
+      });
+      e.target.reset();
+      document.getElementById('manualTaskForm').classList.add('hidden');
+      await loadTasks();
+    });
+
+    // Filtros
+    document.querySelectorAll('.cat-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeCategory = btn.dataset.cat;
+        document.querySelectorAll('.cat-tab').forEach(b => {
+          b.className = 'cat-tab bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full';
+        });
+        btn.className = 'cat-tab bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded-full';
+        renderTasks();
+      });
+    });
+
+    // ==================== HÁBITOS / RACHAS ====================
+    async function loadHabits() {
+      const { data, error } = await sb.from('habits').select('*').order('created_at', { ascending: true });
+      if (!error) {
+        habits = data || [];
+        renderHabits();
+      }
+    }
+
+    function renderHabits() {
+      const today = getTodayISO();
+      const container = document.getElementById('habitsGrid');
+      if (!habits.length) {
+        container.innerHTML = '<p class="text-xs text-slate-400 col-span-full">Agrega tus hábitos diarios (ej. Guitarra, Leer 1 pág, Ejercicio) para activar tus rachas.</p>';
+        return;
+      }
+
+      container.innerHTML = habits.map(h => {
+        const doneToday = h.last_completed_date === today;
+        return `
+          <div class="border ${doneToday ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white'} rounded-xl p-3.5 flex flex-col justify-between gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-sm font-semibold text-slate-800">${escapeHtml(h.name)}</p>
+                <p class="text-xs text-slate-500 mt-0.5">🔥 Racha: <strong>${h.current_streak}</strong> días (Récord: ${h.best_streak})</p>
+              </div>
+              <button onclick="deleteHabit('${h.id}')" class="text-xs text-slate-300 hover:text-red-500">✕</button>
+            </div>
+            <button onclick="completeHabitToday('${h.id}')" ${doneToday ? 'disabled' : ''}
+              class="w-full text-xs font-semibold py-2 rounded-lg transition ${doneToday ? 'bg-emerald-600 text-white cursor-default' : 'bg-slate-900 hover:bg-slate-800 text-white'}">
+              ${doneToday ? '✅ Hecho hoy' : 'Marcar hoy'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('addHabitForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newHabitName').value.trim();
+      if (!name) return;
+      await sb.from('habits').insert({ name });
+      e.target.reset();
+      await loadHabits();
+    });
+
+    window.completeHabitToday = async (id) => {
+      const habit = habits.find(h => h.id === id);
+      if (!habit) return;
+      const today = getTodayISO();
+      const yesterday = getYesterdayISO();
+      if (habit.last_completed_date === today) return;
+
+      const newStreak = habit.last_completed_date === yesterday ? (habit.current_streak + 1) : 1;
+      const newBest = Math.max(habit.best_streak || 0, newStreak);
+
+      await sb.from('habits').update({
+        current_streak: newStreak,
+        best_streak: newBest,
+        last_completed_date: today
+      }).eq('id', id);
+      await loadHabits();
+    };
+
+    window.deleteHabit = async (id) => {
+      await sb.from('habits').delete().eq('id', id);
+      await loadHabits();
+    };
+
+    // ==================== VACIADO MENTAL CON GEMINI ====================
+    const imageInput = document.getElementById('brainDumpImage');
+    const imageNameLabel = document.getElementById('imageNameLabel');
+
+    imageInput.addEventListener('change', () => {
+      if (imageInput.files.length) {
+        imageNameLabel.textContent = `📎 ${imageInput.files[0].name}`;
+        imageNameLabel.classList.remove('hidden');
+      } else {
+        imageNameLabel.classList.add('hidden');
+      }
+    });
+
+    document.getElementById('btnProcessAI').addEventListener('click', async () => {
+      const apiKey = localStorage.getItem(STORAGE_KEYS.gemini);
+      const text = document.getElementById('brainDumpText').value.trim();
+      const file = imageInput.files[0];
+      const statusEl = document.getElementById('aiStatus');
+      const btn = document.getElementById('btnProcessAI');
+
+      if (!apiKey) {
+        statusEl.textContent = '⚠️ Agrega tu Gemini API Key en el botón ⚙️ API Key arriba a la derecha.';
+        statusEl.className = 'text-xs text-amber-600 mt-2';
+        return;
+      }
+      if (!text && !file) {
+        statusEl.textContent = '⚠️ Escribe tus pendientes o sube una foto de tu libreta.';
+        statusEl.className = 'text-xs text-amber-600 mt-2';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Analizando...';
+      statusEl.textContent = '⏳ Gemini está leyendo y organizando tus bloques...';
+      statusEl.className = 'text-xs text-indigo-600 mt-2';
+
+      try {
+        const prompt = `Hoy es ${getTodayISO()}. Extrae y organiza las tareas del texto y/o imagen adjunta.
+Devuelve ÚNICAMENTE un JSON válido con un arreglo de objetos con esta estructura exacta:
+[
+  {
+    "title": "Nombre claro y concreto de la tarea",
+    "category": "Citas" | "Escuela" | "Proyectos" | "Hogar" | "Personal",
+    "due_date": "YYYY-MM-DD" o null si no tiene fecha,
+    "due_note": "Hora o detalle corto (ej. 6:00 PM)" o null,
+    "micro_steps": [{"text": "Primer paso pequeño y accionable", "done": false}]
+  }
+]
+Reglas:
+- Si una tarea es grande o ambigua, divídela en 2 o 3 micro_steps concretos.
+- Usa solo las 5 categorías permitidas.`;
+
+        const parts = [{ text: prompt + (text ? `\n\nTexto del usuario:\n${text}` : '') }];
+
+        if (file) {
+          const base64 = await fileToBase64(file);
+          parts.push({ inline_data: { mime_type: file.type, data: base64 } });
+        }
+
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || 'Error en Gemini API');
+
+        const rawJson = data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        const parsedTasks = JSON.parse(rawJson);
+
+        if (!Array.isArray(parsedTasks) || !parsedTasks.length) {
+          throw new Error('No se detectaron tareas claras.');
+        }
+
+        const rowsToInsert = parsedTasks.map(t => ({
+          title: t.title,
+          category: ['Citas', 'Escuela', 'Proyectos', 'Hogar', 'Personal'].includes(t.category) ? t.category : 'Personal',
+          due_date: t.due_date || null,
+          due_note: t.due_note || null,
+          micro_steps: Array.isArray(t.micro_steps) ? t.micro_steps : []
+        }));
+
+        const { error } = await sb.from('tasks').insert(rowsToInsert);
+        if (error) throw error;
+
+        document.getElementById('brainDumpText').value = '';
+        imageInput.value = '';
+        imageNameLabel.classList.add('hidden');
+        statusEl.textContent = `✅ ¡Listo! Se agregaron ${rowsToInsert.length} tareas organizadas a tus bloques.`;
+        statusEl.className = 'text-xs text-emerald-600 mt-2 font-medium';
+        await loadTasks();
+      } catch (err) {
+        statusEl.textContent = `❌ Error: ${err.message}`;
+        statusEl.className = 'text-xs text-red-600 mt-2';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ Organizar con IA';
+      }
+    });
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+  </script>
+</body>
+</html>
